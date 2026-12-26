@@ -1,0 +1,132 @@
+name: SignalOps CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  integration:
+    name: Build and integration tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    env:
+      NODE_ENV: test
+      PORT: 3000
+      DATABASE_URL: postgresql://signalops:signalops_dev@127.0.0.1:5432/signalops
+      REDIS_HOST: 127.0.0.1
+      REDIS_PORT: 6379
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Generate temporary API key
+        run: |
+          KEY=$(openssl rand -hex 32)
+          echo "::add-mask::$KEY"
+          echo "API_KEY=$KEY" >> "$GITHUB_ENV"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Compile TypeScript
+        run: npm run build
+
+      - name: Start infrastructure
+        run: docker compose up -d --wait --wait-timeout 90
+
+      - name: Apply database migrations
+        run: |
+          for file in migrations/*.sql; do
+            docker compose exec -T postgres \
+              psql -U signalops -d signalops \
+              -v ON_ERROR_STOP=1 < "$file"
+          done
+
+      - name: Start application processes
+        run: |
+          node dist/server.js > api.log 2>&1 &
+          node dist/workers/outbox.publisher.js > publisher.log 2>&1 &
+          node dist/workers/event.worker.js > worker.log 2>&1 &
+
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:3000/health/ready; then
+              exit 0
+            fi
+            sleep 1
+          done
+
+          exit 1
+
+      - name: Run integration tests
+        run: npm test
+
+      - name: Print diagnostics on failure
+        if: failure()
+        run: |
+          cat api.log publisher.log worker.log || true
+          docker compose logs
+
+      - name: Cleanup
+        if: always()
+        run: docker compose down -v
+
+  deployment:
+    name: Docker deployment tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Generate temporary API key
+        run: |
+          KEY=$(openssl rand -hex 32)
+          echo "::add-mask::$KEY"
+          echo "API_KEY=$KEY" >> "$GITHUB_ENV"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Start containerized application
+        run: |
+          docker compose \
+            -p signalops-ci \
+            -f compose.deploy.yml \
+            up -d --build --wait --wait-timeout 120
+
+      - name: Run deployment smoke test
+        run: npm run test:deployment
+
+      - name: Print diagnostics on failure
+        if: failure()
+        run: |
+          docker compose \
+            -p signalops-ci \
+            -f compose.deploy.yml logs
+
+      - name: Cleanup
+        if: always()
+        run: |
+          docker compose \
+            -p signalops-ci \
+            -f compose.deploy.yml down -v
