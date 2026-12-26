@@ -1,0 +1,32 @@
+FROM node:22-alpine AS builder
+
+WORKDIR /app
+
+COPY package.json package-lock.json ./
+RUN npm ci
+
+COPY tsconfig.json ./
+COPY src ./src
+
+RUN npm run build
+
+FROM node:22-alpine AS runtime
+
+WORKDIR /app
+
+ENV NODE_ENV=production
+ENV OUTBOX_POLL_INTERVAL_MS=5000
+ENV WORKER_DRAIN_DELAY_SECONDS=30
+
+COPY package.json package-lock.json ./
+
+RUN npm ci --omit=dev && npm cache clean --force
+
+COPY --from=builder --chown=node:node /app/dist ./dist
+COPY --chown=node:node public ./public
+
+USER node
+
+EXPOSE 3000
+
+CMD ["node", "dist/cloud.js"]

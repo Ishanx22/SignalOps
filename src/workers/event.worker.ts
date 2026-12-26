@@ -1,3 +1,4 @@
+import { redisConnectionOptions } from "../config/redis.connection.js";
 import { Worker, UnrecoverableError } from "bullmq";
 import { pool } from "../config/database.js";
 import { env } from "../config/env.js";
@@ -132,11 +133,11 @@ const worker = new Worker<EventJobData>(
 
   {
     connection: {
-      host: env.REDIS_HOST,
-      port: env.REDIS_PORT,
+      ...redisConnectionOptions(),
       maxRetriesPerRequest: null
     },
-    concurrency: 5
+    concurrency: 5,
+    drainDelay: env.WORKER_DRAIN_DELAY_SECONDS
   }
 );
 

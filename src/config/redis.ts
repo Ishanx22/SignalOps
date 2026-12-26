@@ -1,9 +1,8 @@
 import { Redis } from "ioredis";
-import { env } from "./env.js";
+import { redisConnectionOptions } from "./redis.connection.js";
 
 export const redis = new Redis({
-  host: env.REDIS_HOST,
-  port: env.REDIS_PORT,
+  ...redisConnectionOptions(),
   maxRetriesPerRequest: 1,
   connectTimeout: 5000,
   commandTimeout: 5000,

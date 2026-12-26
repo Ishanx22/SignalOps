@@ -1,6 +1,7 @@
 const $ = (id) => document.getElementById(id);
 
 let apiKey = "";
+let publicMode = true;
 let timer = null;
 let generation = 0;
 
@@ -78,6 +79,15 @@ function render(data) {
 
   tbody.replaceChildren();
 
+  if (publicMode) {
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+    cell.colSpan = 6;
+    cell.textContent = "Individual event records are restricted to authenticated users.";
+    row.appendChild(cell);
+    tbody.appendChild(row);
+  }
+
   for (const event of data.recentEvents) {
     const row = document.createElement("tr");
 
@@ -113,13 +123,14 @@ function render(data) {
 }
 
 async function refresh(currentGeneration) {
-  if (!apiKey || currentGeneration !== generation) {
+  if ((!apiKey && !publicMode) || currentGeneration !== generation) {
     return;
   }
 
   try {
-    const response = await fetch("/metrics", {
-      headers: {
+    const response = await fetch(
+      publicMode ? "/metrics/public" : "/metrics", {
+      headers: publicMode ? {} : {
         "x-api-key": apiKey
       },
       cache: "no-store",
@@ -127,6 +138,13 @@ async function refresh(currentGeneration) {
     });
 
     if (currentGeneration !== generation) return;
+
+    if (publicMode && response.status === 404) {
+      publicMode = false;
+      setText("connection", "Authentication required");
+      setText("message", "Enter your API key to connect.");
+      return;
+    }
 
     if (response.status === 401) {
       apiKey = "";
@@ -145,12 +163,14 @@ async function refresh(currentGeneration) {
 
     render(data);
 
-    setText("connection", "● Live");
+    setText("connection", publicMode ? "● Public demo" : "● Live");
     $("connection").className = "green";
 
     setText(
       "message",
-      "Connected · Automatic refresh enabled"
+      publicMode
+        ? "Read-only demo · Refreshes every 30 seconds"
+        : "Connected · Automatic refresh enabled"
     );
 
   } catch (error) {
@@ -165,10 +185,10 @@ async function refresh(currentGeneration) {
     );
 
   } finally {
-    if (apiKey && currentGeneration === generation) {
+    if ((apiKey || publicMode) && currentGeneration === generation) {
       timer = setTimeout(
         () => refresh(currentGeneration),
-        3000
+        publicMode ? 30000 : 3000
       );
     }
   }
@@ -180,6 +200,7 @@ $("auth-form").addEventListener("submit", (event) => {
   clearTimeout(timer);
 
   generation++;
+  publicMode = false;
 
   apiKey = $("api-key").value.trim();
 
@@ -190,3 +211,5 @@ $("auth-form").addEventListener("submit", (event) => {
 
   refresh(generation);
 });
+
+refresh(generation);

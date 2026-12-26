@@ -1,3 +1,4 @@
+import { redisConnectionOptions } from "../config/redis.connection.js";
 import { Queue } from "bullmq";
 import { env } from "../config/env.js";
 
@@ -11,8 +12,7 @@ export const eventQueue = new Queue<EventJobData>(
   EVENT_QUEUE_NAME,
   {
     connection: {
-      host: env.REDIS_HOST,
-      port: env.REDIS_PORT,
+      ...redisConnectionOptions(),
       maxRetriesPerRequest: 1
     },
     defaultJobOptions: {

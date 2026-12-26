@@ -1,3 +1,4 @@
+import { redisConnectionOptions } from "../config/redis.connection.js";
 import { Queue } from "bullmq";
 import { env } from "../config/env.js";
 
@@ -17,8 +18,7 @@ export const deadLetterQueue =
     DEAD_LETTER_QUEUE_NAME,
     {
       connection: {
-        host: env.REDIS_HOST,
-        port: env.REDIS_PORT,
+        ...redisConnectionOptions(),
         maxRetriesPerRequest: 1
       },
       defaultJobOptions: {

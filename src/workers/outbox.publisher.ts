@@ -1,3 +1,4 @@
+import { env } from "../config/env.js";
 import { pool } from "../config/database.js";
 import { eventQueue } from "../queues/event.queue.js";
 import { deadLetterQueue } from "../queues/dead-letter.queue.js";
@@ -112,7 +113,7 @@ async function main(): Promise<void> {
       const deadLetterPublished = await publishNextDeadLetter();
 
       if (!published && !deadLetterPublished) {
-        await new Promise(resolve => setTimeout(resolve, 100));
+        await new Promise(resolve => setTimeout(resolve, env.OUTBOX_POLL_INTERVAL_MS));
       }
     } catch (error) {
       console.error("Publisher error:", error);
