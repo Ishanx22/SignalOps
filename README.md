@@ -17,6 +17,75 @@ It decouples event acceptance from background processing
 using a transactional outbox, Redis-backed job queues,
 independent workers and durable dead-letter tracking.
 
+## Live cloud deployment
+
+**[Open the live SignalOps dashboard](https://signalops-azi6.onrender.com/dashboard/)**
+
+The public dashboard provides read-only access to aggregate event
+metrics, processing latency, infrastructure health, and outbox
+backlogs. No API key is required.
+
+> The demo uses free-tier hosting. The first request after
+> inactivity may take 50 seconds or longer.
+
+### Cloud infrastructure
+
+| Component | Platform |
+| --- | --- |
+| API, outbox publisher, worker | Render (Docker) |
+| Persistent event storage | Neon PostgreSQL |
+| Asynchronous job queues | Upstash Redis |
+| Automated integration and deployment tests | GitHub Actions |
+
+### Verified cloud workload
+
+A controlled synthetic workload of 100 events was submitted
+to the deployed API and verified individually.
+
+| Verification | Observed result |
+| --- | ---: |
+| Accepted events | 100/100 |
+| Successfully processed | 95 |
+| Intentional permanent failures | 5 |
+| Unexpected outcomes | 0 |
+| Unpublished event backlog | 0 |
+| Unpublished dead-letter backlog | 0 |
+| API access-control checks | 8/8 passed |
+
+The dashboard contained 102 historical events after verification,
+including two earlier deployment tests. Observed average processing
+latency was 2.83 seconds, with P95 of 4.82 seconds.
+
+The five failures were deliberately injected to demonstrate
+dead-letter handling. These figures describe a synthetic workload,
+not production reliability or sustained throughput.
+
+### Reproduce the demonstration
+
+Authorized deployment owners can generate the synthetic workload:
+
+```bash
+DEMO_ENV_FILE=.env.cloud.runtime node scripts/seed-demo.mjs --target=https://your-deployment.example.com --run-id=demo-v1 --confirm
+```
+
+The environment file must contain a valid API_KEY.
+Never commit credentials to the repository.
+
+The script submits 100 events in controlled batches and verifies
+their expected terminal states. Reusing the same run identifier
+and unchanged payloads allows the API to deduplicate submissions.
+
+### Hosting constraints
+
+The cloud demonstration runs the API, publisher, and worker
+inside one container to accommodate free-tier hosting.
+The local Docker Compose deployment supports separate services.
+
+Free-tier quotas, instance suspension, and cold starts limit
+availability. CPU and memory headroom have not been measured
+on the hosted instance. This is an engineering demonstration,
+not a production service with an availability SLA.
+
 ## Performance highlights
 
 | Metric | Observed result |
